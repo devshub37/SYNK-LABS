@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Outfit } from 'next/font/google'
 import './globals.css'
 import { ThemeProvider } from '@/context/ThemeContext'
+import BinaryCursorField from '@/components/BinaryCursorField'
 
 const outfit = Outfit({ 
   subsets: ['latin'],
@@ -61,6 +62,7 @@ export default function RootLayout({
       </head>
       <body className={`${outfit.variable} font-sans`}>
         <ThemeProvider>
+          <BinaryCursorField />
           {children}
         </ThemeProvider>
       </body>

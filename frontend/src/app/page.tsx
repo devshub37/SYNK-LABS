@@ -47,9 +47,8 @@ export default function Landing() {
   };
 
   return (
-    <div className="relative flex justify-center items-center min-h-screen p-4 md:p-6 overflow-x-hidden w-full bg-background selection:bg-accent/10">
-      {/* Subtle modern dot-grid backdrop */}
-      <div className="absolute inset-0 bg-[radial-gradient(var(--dot-color)_1px,transparent_1px)] [background-size:28px_28px] opacity-60 pointer-events-none"></div>
+    <div className="relative flex justify-center items-center min-h-screen p-4 md:p-6 overflow-x-hidden w-full bg-transparent selection:bg-accent/10">
+      {/* Subtle ambient top glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[350px] bg-[radial-gradient(ellipse_at_top,var(--ambient-top)_0%,transparent_70%)] pointer-events-none"></div>
 
       <div className="absolute top-4 right-4 z-20 flex items-center gap-2">

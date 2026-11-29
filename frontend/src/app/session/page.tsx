@@ -489,7 +489,7 @@ export default function Session() {
 
   return (
     <div 
-      className="min-h-screen flex flex-col relative overflow-x-hidden w-full bg-background"
+      className="min-h-screen flex flex-col relative overflow-x-hidden w-full bg-transparent"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -503,9 +503,6 @@ export default function Session() {
           </div>
         </div>
       )}
-
-      {/* Subtle modern dot-grid backdrop */}
-      <div className="absolute inset-0 bg-[radial-gradient(var(--dot-color)_1px,transparent_1px)] [background-size:28px_28px] opacity-40 pointer-events-none -z-10"></div>
 
       <header className="glass-panel flex items-center justify-between px-3 py-3 sm:px-6 sm:py-3.5 sticky top-0 z-10 border-x-0 border-t-0 rounded-none bg-surface/90 backdrop-blur-md border-b border-glass-border">
         <div className="flex items-center gap-2 sm:gap-3">
@@ -579,7 +576,7 @@ export default function Session() {
         sessionId={sessionId}
       />
 
-      <main className="flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full flex flex-col">
+      <main className="relative z-10 flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full flex flex-col">
 
         {/* Universal Paste Button - Fixed to bottom */}
         <div className="fixed bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-background via-background/95 to-transparent z-20 pointer-events-none">
