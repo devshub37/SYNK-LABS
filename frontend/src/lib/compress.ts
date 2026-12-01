@@ -1,6 +1,15 @@
 import { zip } from 'fflate';
 
-export type CompressionMode = 'auto' | 'max' | 'zip';
+export type CompressionMode = 'auto' | 'zip';
+
+export interface CompressionProfile {
+  strength: number;
+  imageQuality: number;
+  imageQualityPercent: number;
+  maxImageDimension: number;
+  zipLevel: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  tierLabel: 'Light' | 'Balanced' | 'Maximum';
+}
 
 export interface CompressionResult {
   file: File;
@@ -13,6 +22,9 @@ export interface CompressionResult {
 }
 
 export const MAX_COMPRESS_INPUT_BYTES = 200 * 1024 * 1024; // 200 MB browser safety cap
+export const MIN_COMPRESSION_STRENGTH = 10;
+export const MAX_COMPRESSION_STRENGTH = 100;
+export const DEFAULT_COMPRESSION_STRENGTH = 65;
 
 const RASTER_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -22,6 +34,47 @@ const RASTER_IMAGE_TYPES = new Set([
   'image/bmp',
   'image/avif',
 ]);
+
+/**
+ * Maps a 10–100 compression strength percentage into deterministic
+ * image quality/dimension and DEFLATE ZIP level settings.
+ */
+export function getCompressionProfile(rawStrength: number): CompressionProfile {
+  const strength = Math.max(
+    MIN_COMPRESSION_STRENGTH,
+    Math.min(MAX_COMPRESSION_STRENGTH, Math.round(rawStrength))
+  );
+
+  // Higher compression strength => lower quality (0.95 down to 0.35)
+  const ratio = (strength - MIN_COMPRESSION_STRENGTH) / (MAX_COMPRESSION_STRENGTH - MIN_COMPRESSION_STRENGTH);
+  const imageQuality = Number((0.95 - ratio * 0.6).toFixed(2));
+  const imageQualityPercent = Math.round(imageQuality * 100);
+
+  // Higher compression strength => smaller max dimension cap (3840px down to 960px)
+  let maxImageDimension = 3840;
+  if (strength > 35 && strength <= 70) {
+    maxImageDimension = Math.round(3200 - ((strength - 35) / 35) * 1600);
+  } else if (strength > 70) {
+    maxImageDimension = Math.round(1600 - ((strength - 70) / 30) * 640);
+  }
+
+  const zipLevel = Math.max(
+    1,
+    Math.min(9, Math.round((strength / 100) * 9))
+  ) as CompressionProfile['zipLevel'];
+
+  const tierLabel: CompressionProfile['tierLabel'] =
+    strength < 40 ? 'Light' : strength <= 75 ? 'Balanced' : 'Maximum';
+
+  return {
+    strength,
+    imageQuality,
+    imageQualityPercent,
+    maxImageDimension,
+    zipLevel,
+    tierLabel,
+  };
+}
 
 function isRasterImage(file: File): boolean {
   if (RASTER_IMAGE_TYPES.has(file.type.toLowerCase())) {
@@ -57,10 +110,9 @@ function loadImageElement(objectUrl: string): Promise<HTMLImageElement> {
 
 async function compressImageFile(
   file: File,
-  mode: 'auto' | 'max'
+  profile: CompressionProfile
 ): Promise<File | null> {
-  const maxDim = mode === 'max' ? 1280 : 1920;
-  const quality = mode === 'max' ? 0.65 : 0.8;
+  const { maxImageDimension: maxDim, imageQuality: quality } = profile;
 
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -110,7 +162,10 @@ async function compressImageFile(
   }
 }
 
-async function compressToZip(file: File, level: 6 | 9): Promise<File> {
+async function compressToZip(
+  file: File,
+  level: CompressionProfile['zipLevel']
+): Promise<File> {
   const buffer = await file.arrayBuffer();
   const data = new Uint8Array(buffer);
   const entryName = file.name || 'shared-file';
@@ -138,15 +193,18 @@ async function compressToZip(file: File, level: 6 | 9): Promise<File> {
 }
 
 /**
- * Compresses an uploaded file directly in the browser:
- * - In 'auto' or 'max' mode, raster images are resized & encoded as WebP (or JPEG fallback).
- * - Other files (or any file in 'zip' mode) are compressed into a standard .zip archive via fflate.
- * - Falls back to the original file if compression would increase file size (except in explicit 'zip' mode).
+ * Compresses an uploaded file directly in the browser using the selected
+ * compression strength (10–100) and mode ('auto' | 'zip').
  */
 export async function compressFileForSession(
   file: File,
-  mode: CompressionMode = 'auto'
+  options: { mode?: CompressionMode; strength?: number } = {}
 ): Promise<CompressionResult> {
+  const mode = options.mode ?? 'auto';
+  const profile = getCompressionProfile(
+    options.strength ?? DEFAULT_COMPRESSION_STRENGTH
+  );
+
   if (file.size > MAX_COMPRESS_INPUT_BYTES) {
     throw new Error(
       `File "${file.name}" exceeds the 200 MB in-browser compression limit.`
@@ -157,7 +215,7 @@ export async function compressFileForSession(
 
   if (mode !== 'zip' && isRasterImage(file)) {
     try {
-      const compressedImg = await compressImageFile(file, mode);
+      const compressedImg = await compressImageFile(file, profile);
       if (compressedImg && compressedImg.size < originalSize) {
         const savedBytes = originalSize - compressedImg.size;
         return {
@@ -173,7 +231,6 @@ export async function compressFileForSession(
       console.warn('Image compression skipped, falling back:', err);
     }
 
-    // If image could not be shrunk further, keep original so we never bloat size
     return {
       file,
       originalSize,
@@ -181,11 +238,10 @@ export async function compressFileForSession(
       savedBytes: 0,
       savedPercent: 0,
       method: 'original',
-      note: 'Already optimized — uploaded original image.',
+      note: 'Already optimized — using original image.',
     };
   }
 
-  // Already a .zip in auto/max mode: avoid double-zipping unless explicit 'zip' mode
   if (mode !== 'zip' && /\.(zip|gz|bz2|xz|7z|rar)$/i.test(file.name)) {
     return {
       file,
@@ -194,12 +250,11 @@ export async function compressFileForSession(
       savedBytes: 0,
       savedPercent: 0,
       method: 'original',
-      note: 'Archive already compressed — uploaded original.',
+      note: 'Archive already compressed — using original.',
     };
   }
 
-  const level: 6 | 9 = mode === 'max' || mode === 'zip' ? 9 : 6;
-  const zippedFile = await compressToZip(file, level);
+  const zippedFile = await compressToZip(file, profile.zipLevel);
 
   if (mode !== 'zip' && zippedFile.size >= originalSize) {
     return {
@@ -209,7 +264,7 @@ export async function compressFileForSession(
       savedBytes: 0,
       savedPercent: 0,
       method: 'original',
-      note: 'Already compact — uploaded original without ZIP overhead.',
+      note: 'Already compact — using original without ZIP overhead.',
     };
   }
 
