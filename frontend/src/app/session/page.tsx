@@ -637,7 +637,7 @@ export default function Session() {
                 onClick={() => setIsCompressorOpen(true)}
                 disabled={isUploading}
                 className="w-[74px] md:w-[92px] shrink-0 bg-surface border border-accent-border/80 hover:bg-accent-light rounded-2xl flex flex-col items-center justify-center min-h-[68px] md:min-h-[82px] transition-all shadow-sm active:scale-[0.96] cursor-pointer text-foreground disabled:opacity-60"
-                title="Compress file locally and upload to session"
+                title="Compress file and preview size before uploading"
               >
                 <Minimize2 className="w-5 h-5 md:w-6 md:h-6 mb-1 text-accent" />
                 <span className="text-[10px] md:text-xs font-semibold uppercase tracking-wider text-foreground/80">Compress</span>
