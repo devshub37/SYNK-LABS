@@ -524,7 +524,7 @@ export default function Session() {
         </div>
       )}
 
-      <header className="glass-panel flex items-center justify-between px-3 py-3 sm:px-6 sm:py-3.5 sticky top-0 z-10 border-x-0 border-t-0 rounded-none bg-surface/90 backdrop-blur-md border-b border-glass-border">
+      <header className="glass-panel flex items-center justify-between px-3 py-3 sm:px-6 sm:py-3.5 sticky top-0 z-30 border-x-0 border-t-0 rounded-none bg-surface/90 backdrop-blur-md border-b border-glass-border">
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             className="bg-transparent border-none text-muted hover:text-foreground cursor-pointer p-1.5 sm:p-2 rounded-full transition-all hover:bg-accent-light flex items-center justify-center"

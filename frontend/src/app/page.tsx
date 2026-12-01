@@ -51,7 +51,7 @@ export default function Landing() {
       {/* Subtle ambient top glow */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[350px] bg-[radial-gradient(ellipse_at_top,var(--ambient-top)_0%,transparent_70%)] pointer-events-none"></div>
 
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+      <div className="absolute top-4 right-4 z-30 flex items-center gap-2">
         <ThemeToggle />
         <GitHubDropdown />
       </div>
