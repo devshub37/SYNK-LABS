@@ -4,9 +4,10 @@ import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { supabase, CLIPBOARD_BUCKET } from '@/lib/supabase';
-import { ArrowLeft, Copy, ShieldCheck, Paperclip, Activity, QrCode } from 'lucide-react';
+import { ArrowLeft, Copy, ShieldCheck, Paperclip, Activity, QrCode, Minimize2 } from 'lucide-react';
 import ClipboardItem from '@/components/ClipboardItem';
 import QRCodeModal from '@/components/QRCodeModal';
+import FileCompressorModal from '@/components/FileCompressorModal';
 import GitHubDropdown from '@/components/GitHubDropdown';
 import ThemeToggle from '@/components/ThemeToggle';
 import SessionStorageBar from '@/components/SessionStorageBar';
@@ -35,6 +36,7 @@ export default function Session() {
   const [isLoadingFiles, setIsLoadingFiles] = useState(true);
   const [activeUsersCount, setActiveUsersCount] = useState(1);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
+  const [isCompressorOpen, setIsCompressorOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
 
@@ -330,23 +332,33 @@ export default function Session() {
   }, [totalSessionBytes, broadcastItem]);
 
 
-  const processFile = useCallback(async (file: File) => {
-    if (!sessionId) return;
+  const processFile = useCallback(async (file: File): Promise<boolean> => {
+    if (!sessionId) return false;
 
     if (file.size > MAX_FILE_BYTES) {
       alert(
         `File "${file.name || 'selected'}" (${formatBytes(file.size)}) exceeds the maximum one-time upload limit of 50 MB.\n\nPlease select a file smaller than 50 MB.`
       );
       if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
+      return false;
     }
 
-    if (totalSessionBytes + file.size > MAX_SESSION_BYTES) {
+    const currentBytes = itemsRef.current.reduce((acc, item) => {
+      if (typeof item.fileSize === 'number' && item.fileSize > 0) {
+        return acc + item.fileSize;
+      }
+      if (item.type === 'text') {
+        return acc + new Blob([item.content]).size;
+      }
+      return acc;
+    }, 0);
+
+    if (currentBytes + file.size > MAX_SESSION_BYTES) {
       alert(
-        `Cannot upload "${file.name || 'file'}" (${formatBytes(file.size)}). This session has reached its 1 GB capacity limit (${formatBytes(totalSessionBytes)} / 1 GB used).\n\nPlease start a new session or upload a smaller file.`
+        `Cannot upload "${file.name || 'file'}" (${formatBytes(file.size)}). This session has reached its 1 GB capacity limit (${formatBytes(currentBytes)} / 1 GB used).\n\nPlease start a new session or upload a smaller file.`
       );
       if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
+      return false;
     }
 
     setIsUploading(true);
@@ -369,9 +381,10 @@ export default function Session() {
       );
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
+      return false;
     }
 
+    let success = false;
     if (contentUrl) {
       const newItem: ItemType = {
         id: Math.random().toString(36).substr(2, 9),
@@ -381,14 +394,19 @@ export default function Session() {
         fileName: isImage ? undefined : (file.name || 'shared-file'),
         fileSize: file.size,
       };
-      setItems((prev) => [newItem, ...prev]);
+      itemsRef.current = [newItem, ...itemsRef.current];
+      setItems((prev) =>
+        prev.some((item) => item.id === newItem.id) ? prev : [newItem, ...prev]
+      );
       broadcastItem(newItem);
+      success = true;
     } else {
       alert('Failed to get a public URL for the uploaded file. Please try again.');
     }
 
     setIsUploading(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    return success;
   }, [sessionId, broadcastItem]);
 
   const handlePaste = useCallback((e: any) => {
@@ -453,6 +471,7 @@ export default function Session() {
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
+    if (isCompressorOpen) return;
     setIsDragging(true);
   };
 
@@ -464,6 +483,7 @@ export default function Session() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
+    if (isCompressorOpen) return;
 
     const file = e.dataTransfer.files?.[0];
     if (file) void processFile(file);
@@ -576,12 +596,19 @@ export default function Session() {
         sessionId={sessionId}
       />
 
+      {/* Client-side File Compressor Modal */}
+      <FileCompressorModal
+        isOpen={isCompressorOpen}
+        onClose={() => setIsCompressorOpen(false)}
+        onUploadCompressedFile={processFile}
+      />
+
       <main className="relative z-10 flex-1 p-4 md:p-8 max-w-6xl mx-auto w-full flex flex-col">
 
         {/* Universal Paste Button - Fixed to bottom */}
         <div className="fixed bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-background via-background/95 to-transparent z-20 pointer-events-none">
           <div className="max-w-4xl mx-auto relative group pointer-events-auto">
-            <div className="flex gap-3 relative">
+            <div className="flex gap-2.5 sm:gap-3 relative">
               <button 
                 onClick={handlePasteButtonClick}
                 disabled={isUploading}
@@ -605,6 +632,17 @@ export default function Session() {
                 <Paperclip className="w-5 h-5 md:w-6 md:h-6 mb-1 text-accent" />
                 <span className="text-[10px] md:text-xs font-semibold uppercase tracking-wider text-foreground/80">File</span>
               </button>
+
+              <button 
+                onClick={() => setIsCompressorOpen(true)}
+                disabled={isUploading}
+                className="w-[74px] md:w-[92px] shrink-0 bg-surface border border-accent-border/80 hover:bg-accent-light rounded-2xl flex flex-col items-center justify-center min-h-[68px] md:min-h-[82px] transition-all shadow-sm active:scale-[0.96] cursor-pointer text-foreground disabled:opacity-60"
+                title="Compress file locally and upload to session"
+              >
+                <Minimize2 className="w-5 h-5 md:w-6 md:h-6 mb-1 text-accent" />
+                <span className="text-[10px] md:text-xs font-semibold uppercase tracking-wider text-foreground/80">Compress</span>
+              </button>
+
               <input 
                 type="file" 
                 ref={fileInputRef} 
